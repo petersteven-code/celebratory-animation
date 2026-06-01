@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Celebration Burst</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #060F20;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+    }
+
+    .card {
+      width: 320px;
+      background: #0D1F3C;
+      border-radius: 28px;
+      padding: 64px 32px 52px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    canvas {
+      position: absolute;
+      top: 0; left: 0;
+      pointer-events: none;
+    }
+
+    .icon-circle {
+      width: 96px;
+      height: 96px;
+      background: #FFD700;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      z-index: 2;
+      box-shadow: 0 0 48px rgba(255, 215, 0, 0.2);
+    }
+
+
+    .content {
+      margin-top: 32px;
+      text-align: center;
+      position: relative;
+      z-index: 2;
+    }
+
+    h2 {
+      color: #fff;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    p {
+      color: rgba(255, 255, 255, 0.5);
+      font-size: 15px;
+      margin-top: 10px;
+      line-height: 1.5;
+    }
+
+    button {
+      margin-top: 44px;
+      padding: 14px 44px;
+      background: #FFD700;
+      color: #0D1F3C;
+      border: none;
+      border-radius: 50px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      position: relative;
+      z-index: 2;
+      letter-spacing: 0.2px;
+      transition: transform 0.1s ease, opacity 0.1s ease;
+    }
+    button:hover  { opacity: 0.9; }
+    button:active { transform: scale(0.96); }
+  </style>
+</head>
+<body>
+<div class="card" id="card">
+  <canvas id="canvas"></canvas>
+
+  <div class="icon-circle" id="icon">
+    <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+      <rect x="8"  y="22" width="32" height="20" rx="3"   fill="#0D1F3C"/>
+      <rect x="6"  y="17" width="36" height="7"  rx="2.5" fill="#132947"/>
+      <rect x="21" y="15" width="6"  height="27" rx="1.5" fill="#0D1F3C" opacity="0.55"/>
+      <path d="M24 19 C18 19 12 11 14 15 C15.5 18 21 19 24 19Z" fill="#132947"/>
+      <path d="M24 19 C30 19 36 11 34 15 C32.5 18 27 19 24 19Z" fill="#132947"/>
+      <circle cx="24" cy="19" r="3" fill="#0D1F3C" opacity="0.6"/>
+    </svg>
+  </div>
+
+  <div class="content">
+    <h2>Congratulations!<br>All rewards unlocked.</h2>
+    <p>Check back for more challenges</p>
+  </div>
+
+  <button onclick="trigger()">Replay ↺</button>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx    = canvas.getContext('2d');
+const card   = document.getElementById('card');
+const icon   = document.getElementById('icon');
+
+// roundRect polyfill for Safari < 15.4
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
+    this.beginPath();
+    this.moveTo(x + r, y);
+    this.arcTo(x + w, y,     x + w, y + h, r);
+    this.arcTo(x + w, y + h, x,     y + h, r);
+    this.arcTo(x,     y + h, x,     y,     r);
+    this.arcTo(x,     y,     x + w, y,     r);
+    this.closePath();
+  };
+}
+
+function syncSize() {
+  canvas.width  = card.offsetWidth;
+  canvas.height = card.offsetHeight;
+}
+syncSize();
+window.addEventListener('resize', syncSize);
+
+// ── Particle templates ──────────────────────────────────────────────────────
+// angle: 0=right, -π/2=up (screen-space). dist in px.
+const TEMPLATES = [
+  // inner ring — smaller pills, closer to origin
+  { angle: -1.57, dist:  78, w: 11, h: 5 },  // 12:00
+  { angle: -1.15, dist:  70, w:  9, h: 4 },  // 11:00
+  { angle: -1.97, dist:  70, w:  9, h: 4 },  //  1:00
+  { angle: -0.78, dist:  68, w:  8, h: 4 },  // 10:00
+  { angle: -2.36, dist:  68, w:  8, h: 4 },  //  2:00
+  { angle: -0.40, dist:  65, w:  8, h: 4 },  //  9:30
+  { angle: -2.74, dist:  65, w:  8, h: 4 },  //  2:30
+  // outer ring — larger pills, farther
+  { angle: -1.57, dist: 148, w: 18, h: 7 },  // 12:00 far
+  { angle: -1.15, dist: 132, w: 16, h: 6 },
+  { angle: -1.97, dist: 132, w: 16, h: 6 },
+  { angle: -0.78, dist: 138, w: 14, h: 6 },
+  { angle: -2.36, dist: 138, w: 14, h: 6 },
+  { angle: -0.40, dist: 128, w: 13, h: 5 },
+  { angle: -2.74, dist: 128, w: 13, h: 5 },
+  { angle:  0.00, dist: 120, w: 12, h: 5 },  //  3:00
+  { angle: -3.14, dist: 120, w: 12, h: 5 },  //  9:00
+  { angle:  0.28, dist:  98, w: 11, h: 5 },
+  { angle:  2.86, dist:  98, w: 11, h: 5 },
+  // lower — sparse, smaller
+  { angle:  0.62, dist:  88, w: 10, h: 4 },
+  { angle:  2.52, dist:  88, w: 10, h: 4 },
+  { angle:  1.05, dist:  78, w:  9, h: 4 },
+  { angle:  2.09, dist:  78, w:  9, h: 4 },
+];
+
+// ── Precomputed template values ──────────────────────────────────────────────
+const DIST_MIN   = Math.min(...TEMPLATES.map(t => t.dist));
+const DIST_MAX   = Math.max(...TEMPLATES.map(t => t.dist));
+const OUTER_POOL = TEMPLATES.filter(t => t.dist >= 88);
+
+// ── State ───────────────────────────────────────────────────────────────────
+const WAVES       = 3;
+const WAVE_OFFSET = 200; // ms between each wave
+const BURST_DELAY = 200; // wait for circle to reach peak scale before firing
+
+let particles   = [];
+let animId      = null;
+let startTime   = null;
+let idleTimeout = null;
+
+function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+// Angle biased toward upper half (75% upper arc, 25% anywhere)
+function rndAngle() {
+  return Math.random() < 0.75
+    ? -Math.PI * 0.5 + (Math.random() - 0.5) * Math.PI * 1.85
+    : Math.random() * Math.PI * 2;
+}
+
+// ── Build particles from current DOM layout ──────────────────────────────────
+function build() {
+  const cardRect = card.getBoundingClientRect();
+  const iconRect = icon.getBoundingClientRect();
+  const cx = iconRect.left - cardRect.left + iconRect.width  / 2;
+  const cy = iconRect.top  - cardRect.top  + iconRect.height / 2;
+
+  particles = [];
+
+  for (let wave = 0; wave < WAVES; wave++) {
+    const waveDelay = wave * WAVE_OFFSET;
+    // Each echo is slightly smaller and dimmer than the one before
+    const sizeScale = 1 - wave * 0.18;
+    const opacityScale = 1 - wave * 0.28;
+
+    TEMPLATES.forEach(t => {
+      const angle = t.angle + (wave === 0 ? 0 : (Math.random() - 0.5) * 0.35);
+      const w    = t.w * sizeScale * (0.75 + Math.random() * 0.5);
+      const h    = t.h * sizeScale * (0.80 + Math.random() * 0.4);
+      const dist = t.dist * sizeScale * (0.90 + Math.random() * 0.2);
+
+      const depthT     = (t.dist - DIST_MIN) / (DIST_MAX - DIST_MIN);
+      const maxOpacity = Math.min(1, Math.max(0.15,
+        (0.30 + depthT * 0.70 + (Math.random() - 0.5) * 0.20) * opacityScale
+      ));
+
+      particles.push({
+        ox: cx, oy: cy,
+        dx: Math.cos(angle) * dist,
+        dy: Math.sin(angle) * dist,
+        rot:      angle,
+        rotDrift: (Math.random() - 0.5) * 0.5,
+        w, h, maxOpacity,
+        delay: BURST_DELAY + waveDelay + Math.random() * 70,
+        dur:   580 + Math.random() * 200,
+        color: Math.random() > 0.2 ? '#FFD700' : '#E8B500',
+      });
+    });
+  }
+}
+
+// ── Draw loop ────────────────────────────────────────────────────────────────
+function draw(ts) {
+  if (!startTime) startTime = ts;
+  const elapsed = ts - startTime;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  let alive = false;
+
+
+  // Burst particles
+  for (const p of particles) {
+    const t = (elapsed - p.delay) / p.dur;
+    if (t < 0)  { alive = true; continue; }
+    if (t >= 1) continue;
+    alive = true;
+
+    const e   = easeOutCubic(t);
+    const x   = p.ox + p.dx * e;
+    const y   = p.oy + p.dy * e;
+    const rot = p.rot + p.rotDrift * e;
+
+    let alpha;
+    if      (t < 0.08) alpha = (t / 0.08) * p.maxOpacity;
+    else if (t > 0.40) alpha = (1 - (t - 0.40) / 0.60) * p.maxOpacity;
+    else               alpha = p.maxOpacity;
+
+    const cos = Math.cos(rot);
+    const sin = Math.sin(rot);
+    ctx.setTransform(cos, sin, -sin, cos, x, y);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle   = p.color;
+    ctx.beginPath();
+    ctx.roundRect(-p.w / 2, -p.h / 2, p.w, p.h, p.h / 2);
+    ctx.fill();
+  }
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0); // reset after particle loop
+
+  if (alive) animId = requestAnimationFrame(draw);
+  else       animId = null;
+}
+
+// ── Idle loop ─────────────────────────────────────────────────────────────────
+function buildIdleParticles() {
+  const cardRect = card.getBoundingClientRect();
+  const iconRect = icon.getBoundingClientRect();
+  const cx = iconRect.left - cardRect.left + iconRect.width  / 2;
+  const cy = iconRect.top  - cardRect.top  + iconRect.height / 2;
+
+  // Pick 5 random outer-ring particles from precomputed pool
+  const picks = OUTER_POOL.slice().sort(() => Math.random() - 0.5).slice(0, 5);
+
+  particles = [];
+  startTime = null;
+
+  picks.forEach(t => {
+    const angle = t.angle + (Math.random() - 0.5) * 0.35;
+    const dist  = t.dist * (0.90 + Math.random() * 0.2);
+    const w     = t.w   * (0.75 + Math.random() * 0.5);
+    const h     = t.h   * (0.80 + Math.random() * 0.4);
+    const depthT     = (t.dist - DIST_MIN) / (DIST_MAX - DIST_MIN);
+    const maxOpacity = Math.max(0.08, (0.12 + depthT * 0.28) * (0.7 + Math.random() * 0.3));
+
+    particles.push({
+      ox: cx, oy: cy,
+      dx: Math.cos(angle) * dist,
+      dy: Math.sin(angle) * dist,
+      rot: angle, rotDrift: (Math.random() - 0.5) * 0.5,
+      w, h, maxOpacity,
+      delay: Math.random() * 70,
+      dur:   700 + Math.random() * 200,
+      color: Math.random() > 0.2 ? '#FFD700' : '#E8B500',
+    });
+  });
+}
+
+function idleTick() {
+  // Very subtle circle pulse
+  icon.getAnimations().forEach(a => a.cancel());
+  icon.animate([
+    { transform: 'scale(1.000)', offset: 0.00 },
+    { transform: 'scale(1.030)', offset: 0.28 },
+    { transform: 'scale(0.993)', offset: 0.58 },
+    { transform: 'scale(1.000)', offset: 1.00 },
+  ], { duration: 580, easing: 'ease-in-out', fill: 'forwards' });
+
+  buildIdleParticles();
+  if (!animId) animId = requestAnimationFrame(draw);
+
+  idleTimeout = setTimeout(idleTick, 2400);
+}
+
+// ── Trigger ──────────────────────────────────────────────────────────────────
+function trigger() {
+  if (animId)      { cancelAnimationFrame(animId); animId = null; }
+  if (idleTimeout) { clearTimeout(idleTimeout); idleTimeout = null; }
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  startTime = null;
+
+  // Damped spring bounce — one natural oscillation, not wave-synced
+  icon.getAnimations().forEach(a => a.cancel());
+  icon.animate([
+    { transform: 'scale(0.85)', offset: 0.00 },
+    { transform: 'scale(1.06)', offset: 0.25 },
+    { transform: 'scale(0.98)', offset: 0.50 },
+    { transform: 'scale(1.02)', offset: 0.70 },
+    { transform: 'scale(1.00)', offset: 1.00 },
+  ], { duration: 800, easing: 'ease-in-out', fill: 'forwards' });
+
+  build();
+  animId = requestAnimationFrame(draw);
+
+  // Start idle loop after main animation completes (~1.5s) + a breath (~1.5s)
+  idleTimeout = setTimeout(idleTick, 3000);
+}
+
+// Auto-play once layout has settled
+setTimeout(trigger, 350);
+</script>
+</body>
+</html>
